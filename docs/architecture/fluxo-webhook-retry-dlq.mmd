@@ -1,0 +1,28 @@
+---
+title: Webhook delivery failure — retry ladder, DLQ and replay
+---
+sequenceDiagram
+  autonumber
+  participant D as Outbox Dispatcher
+  participant MQ as RabbitMQ (webhooks.dispatch)
+  participant M as Merchant endpoint
+  participant DLQ as webhooks.dlq
+  participant Op as Operator (replay tool)
+
+  D-)MQ: publica evento [AMQP]
+  MQ-)D: entrega de webhooks.deliver [AMQP]
+  loop até N tentativas (ladder 10s/1m/5m/30m/2h)
+    D->>M: POST webhook assinado [HTTPS, HMAC]
+    alt falha (timeout ou não-2xx)
+      M-->>D: erro / timeout [HTTPS]
+      D-)MQ: publica em webhooks.retry.<rung> [AMQP, x-message-ttl]
+      MQ-)MQ: TTL expira, DLX reencaminha para webhooks.dispatch [AMQP]
+    else sucesso
+      M-->>D: 2xx [HTTPS]
+    end
+  end
+  alt tentativas esgotadas (x-death.count = N)
+    MQ-)DLQ: roteia para fila terminal [AMQP]
+    Op->>DLQ: investiga mensagem [inspeção manual]
+    Op-)MQ: republica em webhooks.dispatch [AMQP, replay]
+  end

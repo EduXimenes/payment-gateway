@@ -1,0 +1,33 @@
+---
+title: Pix charge — creation, confirmation and webhook
+---
+sequenceDiagram
+  autonumber
+  participant M as Merchant
+  participant API
+  participant DB as PostgreSQL
+  participant PSP as Acquirer simulado
+  participant D as Outbox Dispatcher
+  participant MQ as RabbitMQ
+
+  M->>API: POST /charges (Idempotency-Key, method=pix) [HTTPS/JSON, API key+HMAC]
+  API->>DB: INSERT idempotency_keys ON CONFLICT DO NOTHING [SQL]
+  alt chave nova
+    API->>DB: INSERT charge (pending) + BR Code [SQL, mesma transação]
+    API-->>M: 201 Created { br_code } [HTTPS/JSON]
+  else chave repetida (retry do merchant)
+    API-->>M: 200 OK (resposta cacheada) [HTTPS/JSON]
+  end
+
+  PSP->>API: POST /webhooks/psp (pagamento confirmado) [HTTPS, assinado, simulado]
+  API->>API: valida assinatura do PSP + idempotência do evento
+  alt evento novo
+    API->>DB: UPDATE charge=confirmed + lançamentos no ledger + INSERT outbox [SQL, mesma transação]
+    API-->>PSP: 200 [HTTPS]
+    D->>DB: lê outbox pendente [SQL]
+    D-)MQ: publica webhooks.dispatch [AMQP]
+    MQ-)D: entrega para consumo [AMQP]
+    D->>M: POST webhook assinado (pagamento confirmado) [HTTPS, HMAC]
+  else evento repetido
+    API-->>PSP: 200 (sem efeito) [HTTPS]
+  end

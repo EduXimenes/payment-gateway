@@ -1,0 +1,20 @@
+---
+title: Context — GatewayPayment
+---
+flowchart LR
+  merchant["👤 Merchant<br/><small>store/app integrating via API</small>"]:::person
+  operator["👤 Operator<br/><small>internal staff</small>"]:::person
+  sys["GatewayPayment<br/><small>payment gateway simulator</small>"]:::system
+  psp["Acquirer / PSP<br/><small>simulated external system</small>"]:::external
+  vault["Card Vault<br/><small>simulated tokenizer</small>"]:::external
+
+  merchant -- "creates charges, reads balance [HTTPS/JSON, API key+HMAC]" --> sys
+  sys -- "delivers status webhooks [HTTPS, HMAC-signed]" --> merchant
+  operator -- "views transactions, reconciliation [HTTPS]" --> sys
+  sys -- "authorizes/captures payment [HTTPS, simulated]" --> psp
+  psp -- "confirms payment [HTTPS webhook, simulated]" --> sys
+  sys -- "tokenizes/detokenizes card [HTTPS, simulated]" --> vault
+
+  classDef person fill:#08427b,color:#fff,stroke:#052e56
+  classDef system fill:#1168bd,color:#fff,stroke:#0b4884
+  classDef external fill:#999,color:#fff,stroke:#6b6b6b

@@ -1,0 +1,29 @@
+---
+title: Components — API container
+---
+flowchart TB
+  merchant["👤 Merchant"]:::person
+
+  subgraph api["API"]
+    auth["Merchants/Auth<br/><small>module</small><br/>API key + HMAC verification"]:::component
+    idem["Idempotency<br/><small>module</small><br/>middleware, idempotency_keys"]:::component
+    payments["Payments<br/><small>module</small><br/>charge lifecycle, Pix/card ports"]:::component
+    ledger["Ledger<br/><small>module</small><br/>double-entry accounting"]:::component
+    webhooks["Webhooks/Outbox<br/><small>module</small><br/>writes outbox transactionally"]:::component
+    reconciliation["Reconciliation<br/><small>module</small><br/>read side for dashboard"]:::component
+    acquirer["Acquirer Simulator<br/><small>PSP port adapter</small><br/>artificial latency/failure"]:::component
+    cardvault["Card Vault Adapter<br/><small>tokenization port adapter</small>"]:::component
+  end
+
+  merchant -- "REST [HTTPS/JSON]" --> auth
+  auth -- "verifies, forwards" --> idem
+  idem -- "same transaction" --> payments
+  payments -- "posts entries" --> ledger
+  payments -- "writes event (same tx)" --> webhooks
+  payments -- "Pix/card [in-process port]" --> acquirer
+  payments -- "tokenize/detokenize [in-process port]" --> cardvault
+  reconciliation -- "reads" --> ledger
+
+  classDef person fill:#08427b,color:#fff,stroke:#052e56
+  classDef component fill:#85bbf0,color:#000,stroke:#5d82a8
+  style api fill:none,stroke:#0b4884,stroke-dasharray:5 5

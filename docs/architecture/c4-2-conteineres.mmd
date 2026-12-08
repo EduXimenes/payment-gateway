@@ -1,0 +1,38 @@
+---
+title: Containers — GatewayPayment
+---
+flowchart LR
+  merchant["👤 Merchant"]:::person
+  operator["👤 Operator"]:::person
+
+  subgraph sys["GatewayPayment (single Docker Compose / .NET Aspire stack)"]
+    api["API<br/><small>.NET 10 / ASP.NET Core</small><br/>Payments, Merchants/Auth, Reconciliation modules"]:::container
+    dispatcher["Outbox Dispatcher<br/><small>.NET 10 BackgroundService</small><br/>publishes events, delivers webhooks with retry"]:::container
+    dashboard["Admin Dashboard<br/><small>web app</small><br/>transactions, refunds, balance"]:::container
+    db[("PostgreSQL<br/><small>ledger, accounts, outbox,<br/>idempotency keys, merchants</small>")]:::db
+    mq[["RabbitMQ<br/><small>webhooks.dispatch + retry ladder + DLQ</small>"]]:::queue
+    kafka[["Kafka<br/><small>phase 2 — ledger audit/replay stream</small>"]]:::future
+  end
+
+  psp["Acquirer / PSP simulado"]:::external
+  vault["Card Vault simulado"]:::external
+
+  merchant -- "REST [HTTPS/JSON, API key+HMAC]" --> api
+  operator -- "HTTPS" --> dashboard
+  dashboard -- "REST [HTTPS/JSON]" --> api
+  api -- "reads/writes [SQL]" --> db
+  api -- "calls [in-process]" --> psp
+  api -- "calls [in-process]" --> vault
+  dispatcher -- "reads outbox [SQL]" --> db
+  dispatcher -- "publishes [AMQP]" --> mq
+  mq -- "delivers [AMQP]" --> dispatcher
+  dispatcher -- "POST signed webhook [HTTPS, HMAC]" --> merchant
+  dispatcher -. "feeds (phase 2) [AMQP]" .-> kafka
+
+  classDef person fill:#08427b,color:#fff,stroke:#052e56
+  classDef container fill:#1168bd,color:#fff,stroke:#0b4884
+  classDef db fill:#1168bd,color:#fff,stroke:#0b4884
+  classDef queue fill:#1168bd,color:#fff,stroke:#0b4884
+  classDef future fill:none,color:#1168bd,stroke:#1168bd,stroke-dasharray:4 4
+  classDef external fill:#999,color:#fff,stroke:#6b6b6b
+  style sys fill:none,stroke:#0b4884,stroke-dasharray:5 5

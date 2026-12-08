@@ -1,0 +1,27 @@
+---
+title: Card charge — tokenized authorization, simulated 3DS and capture
+---
+sequenceDiagram
+  autonumber
+  participant M as Merchant
+  participant API
+  participant V as Card Vault simulado
+  participant PSP as Acquirer simulado
+  participant DB as PostgreSQL
+
+  M->>API: POST /charges (Idempotency-Key, method=card, card_token, installments) [HTTPS/JSON]
+  API->>DB: INSERT idempotency_keys ON CONFLICT DO NOTHING [SQL]
+  API->>V: detokenize for routing [HTTPS, simulado]
+  V-->>API: token de roteamento (nunca o PAN) [HTTPS]
+  API->>PSP: autoriza + 3DS simulado [HTTPS, simulado]
+  alt autorizado
+    PSP-->>API: aprovado + authorization_code [HTTPS]
+    API->>PSP: captura [HTTPS, simulado]
+    PSP-->>API: capturado [HTTPS]
+    API->>DB: UPDATE charge=captured + lançamentos no ledger + INSERT outbox [SQL, mesma transação]
+    API-->>M: 201 Created { status: captured } [HTTPS/JSON]
+  else recusado (saldo/fraude/3DS falhou)
+    PSP-->>API: recusado + motivo [HTTPS]
+    API->>DB: UPDATE charge=failed + INSERT outbox (evento de falha) [SQL, mesma transação]
+    API-->>M: 402 Payment Required { reason } [HTTPS/JSON]
+  end

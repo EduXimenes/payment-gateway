@@ -1,0 +1,64 @@
+---
+title: Data model — ledger, idempotency and merchants
+---
+erDiagram
+  MERCHANTS {
+    uuid id PK
+    string name
+    timestamptz created_at
+  }
+  MERCHANT_API_KEYS {
+    uuid id PK
+    uuid merchant_id FK
+    string secret_hash
+    string status "active or revoked"
+    timestamptz created_at
+  }
+  ACCOUNTS {
+    uuid id PK
+    uuid merchant_id FK "null for platform accounts"
+    string type "merchant_balance, platform_fee, reserve"
+  }
+  LEDGER_ENTRIES {
+    uuid id PK
+    uuid transaction_group_id
+    uuid account_id FK
+    string direction "debit or credit"
+    bigint amount_cents
+    string currency
+    timestamptz created_at
+  }
+  CHARGES {
+    uuid id PK
+    uuid merchant_id FK
+    string method "pix or card"
+    string status "pending, confirmed, captured, failed, refunded"
+    bigint amount_cents
+    string currency
+    jsonb method_details "BR Code, card token/installments"
+    timestamptz created_at
+  }
+  OUTBOX_EVENTS {
+    uuid id PK
+    string event_type
+    jsonb payload
+    string status "pending or published"
+    timestamptz created_at
+  }
+  IDEMPOTENCY_KEYS {
+    uuid merchant_id FK
+    string idempotency_key
+    string request_hash
+    string status "in_progress or completed"
+    int response_status_code
+    jsonb response_body
+    timestamptz created_at
+  }
+
+  MERCHANTS ||--o{ MERCHANT_API_KEYS : has
+  MERCHANTS ||--o{ ACCOUNTS : owns
+  MERCHANTS ||--o{ CHARGES : requests
+  ACCOUNTS ||--o{ LEDGER_ENTRIES : posts
+  CHARGES ||--|| LEDGER_ENTRIES : "same transaction_group_id"
+  CHARGES ||--|| OUTBOX_EVENTS : "same DB transaction"
+  MERCHANTS ||--o{ IDEMPOTENCY_KEYS : scopes
